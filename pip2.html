@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriSmart Pro | Multi-Crop & Fertilizer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --primary: #00b09b; --secondary: #96c93d;
+            --low: #ff7675; --optimal: #55efc4; --high: #ffeaa7;
+            --accent: #2980b9;
+        }
+        body {
+            font-family: 'Poppins', Arial, sans-serif;
+            background: linear-gradient(135deg, #00b09b, #96c93d);
+            min-height: 100vh; margin: 0; padding: 20px;
+        }
+        .container {
+            max-width: 1000px; margin: auto; background: rgba(255, 255, 255, 0.98);
+            padding: 30px; border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            /* Added for PDF height stability */
+            overflow: visible;
+        }
+        .input-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px; margin-bottom: 25px;
+        }
+        .input-card { background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #ddd; }
+        label { font-size: 0.7rem; font-weight: 600; color: #555; }
+        input { width: 100%; border: none; border-bottom: 2px solid #eee; padding: 5px 0; outline: none; font-size: 0.9rem; }
+        
+        .btn { width: 100%; padding: 15px; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        .btn-analyze { background: linear-gradient(to right, #00b09b, #96c93d); color: white; font-size: 1.1rem; }
+        
+        .rec-card { background: #ebf5fb; border-left: 5px solid var(--accent); padding: 15px; margin-bottom: 20px; border-radius: 8px; }
+        .fert-card { background: #fdfefe; border: 1px dashed #7f8c8d; padding: 15px; margin-top: 20px; border-radius: 8px; page-break-inside: avoid; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.9rem; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; }
+        
+        .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; display: inline-block; color: #000; }
+        .bg-low { background-color: #ff7675 !important; }
+        .bg-optimal { background-color: #55efc4 !important; }
+        .bg-high { background-color: #ffeaa7 !important; }
+        
+        #resultsSection { display: none; }
+        .pdf-only { display: none; text-align: center; border-bottom: 3px solid var(--primary); margin-bottom: 20px; padding-bottom: 10px; }
+        
+        .hide-in-pdf { display: block; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="main-content">
+    <div class="pdf-only" id="pdf-header">
+        <h1 style="color: #00b09b; margin:0;">AGRISMART PRO: SOIL & FERTILIZER REPORT</h1>
+        <p id="pdf-date" style="font-weight: bold; color: #555; margin:5px 0;"></p>
+    </div>
+
+    <div id="web-header" style="text-align:center; margin-bottom:20px;">
+        <h1 style="margin:0;">AgriSmart <span style="color:var(--primary)">Pro</span></h1>
+        <p>Advanced Crop Matching & Fertilizer Recommendation</p>
+    </div>
+
+    <div id="inputForm">
+        <div class="input-grid" id="fieldContainer"></div>
+        <button class="btn btn-analyze" onclick="analyze()">Analyze Soil & Calculate Fertilizer</button>
+    </div>
+
+    <div id="resultsSection">
+        <div id="recommendationBox" class="rec-card">
+            <h3 style="margin:0; color:var(--accent);">🌾 Top 3 Crop Suggestions</h3>
+            <div id="recText" style="margin: 10px 0 0 0;"></div>
+        </div>
+
+        <table>
+            <thead>
+                <tr style="background:#f8f9fa"><th>Nutrient</th><th>Value</th><th>Status</th></tr>
+            </thead>
+            <tbody id="resultBody"></tbody>
+        </table>
+
+        <div id="fertilizerBox" class="fert-card">
+            <h3 style="margin:0; color:#27ae60;">🧪 Recommended Fertilizer (to fix deficit)</h3>
+            <ul id="fertList" style="margin: 10px 0 0 0; padding-left: 20px;"></ul>
+            <p style="font-size: 0.8rem; color: #7f8c8d; margin-top: 10px;">*Calculations are based on 1 Hectare area.</p>
+        </div>
+        
+        <div class="hide-in-pdf">
+            <button class="btn" style="background:#2d3436; color:white; margin-top:20px;" onclick="downloadPDF()">Download Detailed PDF</button>
+            <button onclick="location.reload()" style="width:100%; background:none; border:none; margin-top:10px; cursor:pointer; color:#666;">← New Analysis</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const dataConfig = [
+        { id: 'n', label: 'Nitrogen (N)', unit: 'kg/ha', target: 280 },
+        { id: 'p', label: 'Phosphorus (P)', unit: 'kg/ha', target: 25 },
+        { id: 'k', label: 'Potassium (K)', unit: 'kg/ha', target: 200 },
+        { id: 'ph', label: 'pH Level', unit: 'pH', min: 6.5, max: 7.5 },
+        { id: 'ec', label: 'EC', unit: 'dS/m', min: 0.1, max: 2.0 },
+        { id: 'oc', label: 'Organic Carbon', unit: '%', min: 0.5, max: 1.0 },
+        { id: 's', label: 'Sulphur', unit: 'kg/ha', target: 20 },
+        { id: 'fe', label: 'Iron', unit: 'ppm', target: 7 },
+        { id: 'zn', label: 'Zinc', unit: 'ppm', target: 1.0 },
+        { id: 'cu', label: 'Copper', unit: 'ppm', target: 0.4 },
+        { id: 'mn', label: 'Manganese', unit: 'ppm', target: 6 },
+        { id: 'mo', label: 'Molybdenum', unit: 'ppm', target: 0.2 },
+        { id: 'b', label: 'Boron', unit: 'ppm', target: 0.7 }
+    ];
+
+    const crops = [
+        { name:"Rice", n:[40,120], p:[10,30], k:[40,120], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.5,1.5], s:[10,30], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Wheat", n:[80,150], p:[20,40], k:[40,120], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Maize", n:[100,200], p:[30,60], k:[60,150], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.5,1.5], s:[10,20], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Bajra", n:[40,80], p:[15,30], k:[40,100], ph:[6.5,8.5], ec:[0.5,4.0], oc:[0.3,0.8], s:[10,15], fe:[4,10], zn:[0.5,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Cotton", n:[40,100], p:[20,40], k:[150,300], ph:[6.0,8.5], ec:[0.5,4.0], oc:[0.5,1.0], s:[10,25], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Banana", n:[150,250], p:[30,60], k:[150,300], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Mango", n:[40,80], p:[20,40], k:[40,100], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Papaya", n:[100,200], p:[30,60], k:[150,300], ph:[6.0,7.0], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Guava", n:[60,120], p:[20,40], k:[40,100], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Chikoo", n:[40,80], p:[20,40], k:[40,100], ph:[6.0,8.0], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Tobacco", n:[30,60], p:[15,30], k:[100,200], ph:[5.5,6.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Tomato", n:[100,200], p:[30,60], k:[150,300], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Brinjal", n:[80,150], p:[30,60], k:[100,200], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Chilli", n:[80,150], p:[30,60], k:[100,200], ph:[5.5,7.0], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Cabbage", n:[150,250], p:[40,80], k:[150,300], ph:[6.0,7.5], ec:[0.2,2.0], oc:[1.0,2.0], s:[20,40], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Cauliflower", n:[150,250], p:[40,80], k:[150,300], ph:[6.0,7.5], ec:[0.2,2.0], oc:[1.0,2.0], s:[20,40], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Groundnut", n:[20,40], p:[30,60], k:[40,80], ph:[5.5,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Mustard", n:[40,80], p:[20,40], k:[40,80], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Soybean", n:[40,80], p:[30,60], k:[40,100], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Castor", n:[40,80], p:[20,40], k:[40,100], ph:[6.0,8.5], ec:[0.5,4.0], oc:[0.3,0.8], s:[10,20], fe:[4,10], zn:[0.5,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Chickpea", n:[20,40], p:[20,40], k:[40,80], ph:[6.0,8.0], ec:[0.2,2.0], oc:[0.3,0.8], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"PigeonPea", n:[20,40], p:[20,40], k:[40,80], ph:[6.0,8.0], ec:[0.2,2.0], oc:[0.3,0.8], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Moong", n:[20,40], p:[20,40], k:[40,80], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.3,0.8], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Urad", n:[20,40], p:[20,40], k:[40,80], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.3,0.8], s:[10,20], fe:[4,10], zn:[0.6,1.0], cu:[0.2,0.5], mn:[2,8], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Potato", n:[100,150], p:[30,60], k:[150,250], ph:[5.0,6.5], ec:[0.2,2.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.5], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Onion", n:[80,150], p:[30,60], k:[100,200], ph:[6.0,7.5], ec:[0.2,2.0], oc:[0.5,1.0], s:[10,20], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] },
+        { name:"Sugarcane", n:[150,250], p:[30,60], k:[150,300], ph:[6.0,8.0], ec:[0.5,4.0], oc:[0.75,1.5], s:[15,30], fe:[4,10], zn:[0.6,1.2], cu:[0.2,0.5], mn:[2,10], mo:[0.1,0.3], b:[0.5,1.0] }
+    ];
+
+    const container = document.getElementById('fieldContainer');
+    dataConfig.forEach(item => {
+        container.innerHTML += `<div class="input-card"><label>${item.label}</label><input type="number" step="0.01" id="${item.id}" value="0"></div>`;
+    });
+
+    function analyze() {
+        const tbody = document.getElementById('resultBody');
+        const fertList = document.getElementById('fertList');
+        tbody.innerHTML = ''; fertList.innerHTML = '';
+        
+        let scores = crops.map(c => ({ name: c.name, score: 0 }));
+        let inputs = {};
+
+        dataConfig.forEach(item => {
+            const val = parseFloat(document.getElementById(item.id).value) || 0;
+            inputs[item.id] = val;
+
+            crops.forEach((crop, idx) => {
+                if(crop[item.id]) {
+                    if(val >= crop[item.id][0] && val <= crop[item.id][1]) scores[idx].score++;
+                }
+            });
+
+            let status = (item.target && val < item.target) ? "Low" : (item.min && val < item.min) ? "Low" : (item.max && val > item.max) ? "High" : "Optimal";
+            let bClass = (status === "Low") ? "bg-low" : (status === "High") ? "bg-high" : "bg-optimal";
+            tbody.innerHTML += `<tr><td><strong>${item.label}</strong></td><td>${val} ${item.unit}</td><td><span class="badge ${bClass}">${status}</span></td></tr>`;
+        });
+
+        scores.sort((a,b) => b.score - a.score);
+        
+        let top3 = scores.slice(0, 3);
+        let recContainer = document.getElementById('recText');
+        recContainer.innerHTML = `<p>Best recommendations for your soil:</p><ol style="margin:5px 0;">`;
+        top3.forEach(item => {
+            recContainer.innerHTML += `<li><strong>${item.name}</strong> (Match Score: ${item.score}/13)</li>`;
+        });
+        recContainer.innerHTML += `</ol>`;
+
+        let nDeficit = Math.max(0, 150 - inputs.n);
+        let pDeficit = Math.max(0, 40 - inputs.p);
+        let kDeficit = Math.max(0, 150 - inputs.k);
+
+        if(pDeficit > 0) {
+            let dap = (pDeficit / 0.46).toFixed(1);
+            let nFromDap = (dap * 0.18);
+            nDeficit = Math.max(0, nDeficit - nFromDap);
+            fertList.innerHTML += `<li><strong>DAP:</strong> Apply ${dap} kg/ha to fix Phosphorus deficiency.</li>`;
+        }
+        if(nDeficit > 0) {
+            let urea = (nDeficit / 0.46).toFixed(1);
+            fertList.innerHTML += `<li><strong>Urea:</strong> Apply ${urea} kg/ha to fix Nitrogen deficiency.</li>`;
+        }
+        if(kDeficit > 0) {
+            let mop = (kDeficit / 0.60).toFixed(1);
+            fertList.innerHTML += `<li><strong>MOP (Potash):</strong> Apply ${mop} kg/ha to fix Potassium levels.</li>`;
+        }
+        if(fertList.innerHTML === '') fertList.innerHTML = "<li>Soil nutrients are sufficient! No immediate chemical fertilizer needed.</li>";
+
+        document.getElementById('inputForm').style.display = 'none';
+        document.getElementById('resultsSection').style.display = 'block';
+    }
+
+    function downloadPDF() {
+        const element = document.getElementById('main-content');
+        const pdfHeader = document.getElementById('pdf-header');
+        const webHeader = document.getElementById('web-header');
+        const actionButtons = document.querySelector('.hide-in-pdf');
+        
+        const now = new Date();
+        const fullDateTime = now.toLocaleDateString() + " " + now.toLocaleTimeString();
+        document.getElementById('pdf-date').innerText = "Report Generated On: " + fullDateTime;
+
+        // PDF Mode On
+        pdfHeader.style.display = 'block';
+        webHeader.style.display = 'none';
+        actionButtons.style.display = 'none';
+
+        const opt = {
+            margin: [0.3, 0.3, 0.5, 0.3], // Top, Left, Bottom, Right
+            filename: 'AgriSmart_Report.pdf',
+            image: { type: 'jpeg', quality: 1 },
+            html2canvas: { 
+                scale: 2, 
+                useCORS: true, 
+                logging: false,
+                letterRendering: true,
+                scrollY: 0
+            },
+            jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
+            // Force page break if content is long
+            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        };
+
+        // Use Promise to ensure rendering is complete
+        html2pdf().set(opt).from(element).toPdf().get('pdf').then(function (pdf) {
+            // Optional: You can manually add more page logic here if needed
+        }).save().then(() => {
+            // Restore UI
+            pdfHeader.style.display = 'none';
+            webHeader.style.display = 'block';
+            actionButtons.style.display = 'block';
+        });
+    }
+</script>
+</body>
+</html>
